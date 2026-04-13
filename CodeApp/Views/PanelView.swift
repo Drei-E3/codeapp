@@ -77,6 +77,8 @@ private struct Implementation: View {
 
     @EnvironmentObject var panelManager: PanelManager
     @SceneStorage("panel.focusedId") var currentPanelId: String = DefaultUIState.PANEL_FOCUSED_ID
+    @SceneStorage("panel.fullscreen") var isPanelFullscreen: Bool = DefaultUIState
+        .PANEL_IS_FULLSCREEN
 
     var currentPanel: Panel? {
         panelManager.panels.first(where: { $0.labelId == currentPanelId })
@@ -100,6 +102,14 @@ private struct Implementation: View {
                     .toolBarView
                     .padding(.horizontal)
                     .environmentObject(panelManager)
+
+                PanelToolbarButton(
+                    systemName: isPanelFullscreen
+                        ? "arrow.down.right.and.arrow.up.left"
+                        : "arrow.up.left.and.arrow.down.right"
+                ) {
+                    isPanelFullscreen.toggle()
+                }
 
             }.frame(height: 14).padding(.vertical, 5)
 
@@ -126,6 +136,8 @@ struct PanelView: View {
 
     @SceneStorage("panel.visible") var showsPanel: Bool = DefaultUIState.PANEL_IS_VISIBLE
     @SceneStorage("panel.height") var panelHeight: Double = DefaultUIState.PANEL_HEIGHT
+    @SceneStorage("panel.fullscreen") var isPanelFullscreen: Bool = DefaultUIState
+        .PANEL_IS_FULLSCREEN
 
     @State var showSheet = false
     @GestureState private var translation: CGFloat?
@@ -139,6 +151,10 @@ struct PanelView: View {
             - BOTTOM_BAR_HEIGHT
     }
     var windowHeight: CGFloat
+
+    var effectiveHeight: CGFloat {
+        isPanelFullscreen ? maxHeight : min(CGFloat(panelHeight), maxHeight)
+    }
 
     func evaluateProposedHeight(proposal: CGFloat) {
         if proposal < PANEL_MINIMUM_HEIGHT {
@@ -154,7 +170,7 @@ struct PanelView: View {
     var body: some View {
         if #available(iOS 26.0, *) {
             Implementation()
-                .frame(height: min(CGFloat(panelHeight), maxHeight))
+                .frame(height: effectiveHeight)
                 .background(Color.init(id: "editor.background"))
                 .gesture(
                     DragGesture(minimumDistance: 10.0, coordinateSpace: .global)
@@ -163,18 +179,20 @@ struct PanelView: View {
                                 panelHeight - value.translation.height + (translation ?? 0)
                             evaluateProposedHeight(proposal: proposedNewHeight)
                             gestureState = value.translation.height
-                        }
+                        },
+                    including: isPanelFullscreen ? .subviews : .all
                 )
         } else {
             Implementation()
-                .frame(height: min(CGFloat(panelHeight), maxHeight))
+                .frame(height: effectiveHeight)
                 .background(Color.init(id: "editor.background"))
                 .gesture(
                     DragGesture()
                         .onChanged { value in
                             let proposedNewHeight = panelHeight - value.translation.height
                             evaluateProposedHeight(proposal: proposedNewHeight)
-                        }
+                        },
+                    including: isPanelFullscreen ? .subviews : .all
                 )
         }
     }
