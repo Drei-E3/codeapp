@@ -342,27 +342,29 @@ class TerminalInstance: NSObject, WKScriptMessageHandler, WKNavigationDelegate, 
                 let message = "git is unavailable in Code App. Use lg2 instead."
                 executeScript("localEcho.println(`\(message)`);")
                 self.readLine()
-            case let x where x.hasPrefix("code"):
-                let args = x.components(separatedBy: " ")
-                guard args.count > 1 else {
-                    executeScript("localEcho.println(`Usage: code <file>`)")
+            case let x
+            where x == "code" || x == "padcode" || x.hasPrefix("code ")
+                || x.hasPrefix("padcode "):
+                let commandName = x.hasPrefix("padcode") ? "padcode" : "code"
+                let argString = String(x.dropFirst(commandName.count))
+                    .replacingOccurrences(of: #"\ "#, with: " ")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                // `code` / `padcode` without args opens the current working
+                // directory as a workspace, mirroring VSCode's `code .`.
+                let targetPath = argString.isEmpty ? "." : argString
+                guard let cwd = self.executor?.currentWorkingDirectory else {
                     self.readLine()
                     return
                 }
-                guard
-                    let fileUrl = self.executor?.currentWorkingDirectory.appendingPathComponent(
-                        String(
-                            x.dropFirst(5).replacingOccurrences(of: #"\ "#, with: " ")
-                                .trimmingCharacters(in: .whitespacesAndNewlines))),
-                    FileManager.default.fileExists(atPath: fileUrl.path)
-                else {
+                let targetUrl = cwd.appendingPathComponent(targetPath).standardizedFileURL
+                guard FileManager.default.fileExists(atPath: targetUrl.path) else {
                     executeScript(
-                        "localEcho.println(`File '\(String(x.dropFirst(5)).replacingOccurrences(of: #"\ "#, with: " ").trimmingCharacters(in: .whitespacesAndNewlines))' does not exist.`)"
+                        "localEcho.println(`\(commandName): '\(targetPath)' does not exist.`)"
                     )
                     self.readLine()
                     return
                 }
-                openEditor?(fileUrl)
+                openEditor?(targetUrl)
                 self.readLine()
             case "clear":
                 self.executeScript("localEcho._input='';" + #"term.write('\033c')"#)

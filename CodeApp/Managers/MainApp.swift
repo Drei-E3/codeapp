@@ -208,6 +208,7 @@ class MainApp: ObservableObject {
     private var workSpaceCancellable: AnyCancellable? = nil
     private var cancellables = Set<AnyCancellable>()
     private var isConfiguringOpenEditors = false
+    private let remoteTerminalEscapeInterceptor = RemoteTerminalEscapeSequenceInterceptor()
 
     @AppStorage("alwaysOpenInNewTab") var alwaysOpenInNewTab: Bool = false
     @AppStorage("explorer.confirmBeforeDelete") var confirmBeforeDelete = false
@@ -258,8 +259,14 @@ class MainApp: ObservableObject {
                 self?.updateGitRepositoryStatus()
             }
         }
+        remoteTerminalEscapeInterceptor.onOpenFolder = { [weak self] remotePath in
+            self?.handleRemoteOpenFolderRequest(remotePath: remotePath)
+        }
         workSpaceStorage.onTerminalData { [weak self] data in
             guard let self = self else { return }
+            // Scan remote terminal output for Code App specific OSC escape
+            // sequences (e.g. `padcode .`). This does not modify the stream.
+            self.remoteTerminalEscapeInterceptor.feed(data: data)
             // Use the tracked remote terminal for consistent data routing
             if let terminal = self.terminalManager.remoteTerminal {
                 terminal.write(data: data)
@@ -998,6 +1005,39 @@ class MainApp: ObservableObject {
 
         loadRepository(url: url)
         extensionManager.onWorkSpaceStorageChanged(newUrl: url)
+    }
+
+    /// Handles a `padcode`-style request emitted as an OSC escape sequence
+    /// from a remote SSH session, re-rooting the workspace at the provided
+    /// remote path while preserving the existing remote connection.
+    private func handleRemoteOpenFolderRequest(remotePath: String) {
+        guard workSpaceStorage.remoteConnected,
+            let currentURL = URL(string: workSpaceStorage.currentDirectory.url),
+            let scheme = currentURL.scheme,
+            let host = currentURL.host
+        else {
+            return
+        }
+        // Only handle schemes that support remote folder loading.
+        guard scheme == "sftp" else { return }
+
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = host
+        if let port = currentURL.port {
+            components.port = port
+        }
+        // Preserve user info if present.
+        components.user = currentURL.user
+        // Ensure the path is absolute.
+        let normalizedPath = remotePath.hasPrefix("/") ? remotePath : "/" + remotePath
+        components.path = normalizedPath
+
+        guard let newURL = components.url else { return }
+
+        Task { @MainActor in
+            self.loadFolder(url: newURL, resetEditorsAndTerminals: false)
+        }
     }
 
     private func createExtensionEditorFromURL(url: URL) throws -> EditorInstance {
