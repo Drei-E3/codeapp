@@ -148,6 +148,8 @@ private struct MainView: View {
     @SceneStorage("sidebar.visible") var isSideBarVisible: Bool = DefaultUIState.SIDEBAR_VISIBLE
     @SceneStorage("panel.height") var panelHeight: Double = DefaultUIState.PANEL_HEIGHT
     @SceneStorage("panel.visible") var isPanelVisible: Bool = DefaultUIState.PANEL_IS_VISIBLE
+    @SceneStorage("panel.fullscreen") var isPanelFullscreen: Bool = DefaultUIState
+        .PANEL_IS_FULLSCREEN
 
     func openConsolePanel() {
         if panelHeight < 70 {
@@ -178,14 +180,18 @@ private struct MainView: View {
                                     .environmentObject(extensionManager.toolbarManager)
                                     .frame(height: 40)
 
-                                EditorView()
-                                    .disabled(horizontalSizeClass == .compact && isSideBarVisible)
-                                    .sheet(isPresented: $stateManager.showsNewFileSheet) {
-                                        NewFileView(
-                                            targetUrl: App.workSpaceStorage.currentDirectory.url
-                                        ).environmentObject(App)
-                                    }
-                                    .environmentObject(extensionManager.editorProviderManager)
+                                if !(isPanelFullscreen && isPanelVisible) {
+                                    EditorView()
+                                        .disabled(
+                                            horizontalSizeClass == .compact && isSideBarVisible
+                                        )
+                                        .sheet(isPresented: $stateManager.showsNewFileSheet) {
+                                            NewFileView(
+                                                targetUrl: App.workSpaceStorage.currentDirectory.url
+                                            ).environmentObject(App)
+                                        }
+                                        .environmentObject(extensionManager.editorProviderManager)
+                                }
 
                                 if isPanelVisible {
                                     PanelView(

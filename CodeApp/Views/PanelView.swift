@@ -170,7 +170,8 @@ struct PanelView: View {
     var body: some View {
         if #available(iOS 26.0, *) {
             Implementation()
-                .frame(height: effectiveHeight)
+                .frame(height: isPanelFullscreen ? nil : effectiveHeight)
+                .frame(maxHeight: isPanelFullscreen ? .infinity : nil)
                 .background(Color.init(id: "editor.background"))
                 .gesture(
                     DragGesture(minimumDistance: 10.0, coordinateSpace: .global)
@@ -184,7 +185,8 @@ struct PanelView: View {
                 )
         } else {
             Implementation()
-                .frame(height: effectiveHeight)
+                .frame(height: isPanelFullscreen ? nil : effectiveHeight)
+                .frame(maxHeight: isPanelFullscreen ? .infinity : nil)
                 .background(Color.init(id: "editor.background"))
                 .gesture(
                     DragGesture()
